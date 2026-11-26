@@ -110,7 +110,7 @@ export async function getReporteMaestro(filtros: { fecha_desde?: string; fecha_h
 
     cajas.forEach((c) => {
       (c.movimientos || []).forEach((m) => {
-        if (m.tipo === "EGRESO_MANUAL") {
+        if (m.tipo === "EGRESO_MANUAL" || m.tipo === "PAGO_PROVEEDOR") {
           totalGastosCaja += m.monto || 0;
           const desc = m.descripcion || "Gasto General";
           egresosPorDescripcion[desc] = (egresosPorDescripcion[desc] || 0) + (m.monto || 0);

@@ -635,21 +635,38 @@ export function LayoutNanoLabs({
                     )}
 
                     {hasMod('PROVEEDORES') && (
-                      <Link
-                        href="/proveedores"
-                        className={`bh-sidebar__item${isActive('/proveedores') ? ' active' : ''}${plegado ? ' bh-sidebar__item--collapsed' : ''}`}
-                        onMouseEnter={(e) => {
-                          if (!plegado) return;
-                          const r = e.currentTarget.getBoundingClientRect();
-                          setTooltip({ texto: 'Proveedores & Marcas', top: r.top + r.height / 2 });
-                        }}
-                        onMouseLeave={() => setTooltip(null)}
-                      >
-                        <span className="bh-sidebar__icon-chip">
-                          <Building2 size={17} strokeWidth={2} />
-                        </span>
-                        {!plegado && <span className="truncate">Proveedores</span>}
-                      </Link>
+                      <>
+                        <Link
+                          href="/proveedores"
+                          className={`bh-sidebar__item${isActive('/proveedores') && pathname === '/proveedores' ? ' active' : ''}${plegado ? ' bh-sidebar__item--collapsed' : ''}`}
+                          onMouseEnter={(e) => {
+                            if (!plegado) return;
+                            const r = e.currentTarget.getBoundingClientRect();
+                            setTooltip({ texto: 'Proveedores & Marcas', top: r.top + r.height / 2 });
+                          }}
+                          onMouseLeave={() => setTooltip(null)}
+                        >
+                          <span className="bh-sidebar__icon-chip">
+                            <Building2 size={17} strokeWidth={2} />
+                          </span>
+                          {!plegado && <span className="truncate">Proveedores</span>}
+                        </Link>
+                        <Link
+                          href="/proveedores/cuentas-corrientes"
+                          className={`bh-sidebar__item${isActive('/proveedores/cuentas-corrientes') ? ' active' : ''}${plegado ? ' bh-sidebar__item--collapsed' : ''}`}
+                          onMouseEnter={(e) => {
+                            if (!plegado) return;
+                            const r = e.currentTarget.getBoundingClientRect();
+                            setTooltip({ texto: 'Ctas. Ctes. Proveedores', top: r.top + r.height / 2 });
+                          }}
+                          onMouseLeave={() => setTooltip(null)}
+                        >
+                          <span className="bh-sidebar__icon-chip">
+                            <Landmark size={17} strokeWidth={2} />
+                          </span>
+                          {!plegado && <span className="truncate">Ctas. Ctes. Proveedores</span>}
+                        </Link>
+                      </>
                     )}
                   </div>
                 )}

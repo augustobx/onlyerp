@@ -97,6 +97,8 @@ model Tenant {
   pedidos               Pedido[]
   combos                Combo[]
   compras               Compra[]
+  compras_proveedor     CompraProveedor[]
+  movimientos_cc_prov   MovimientoCCProveedor[]
   hojas_de_ruta         HojaDeRuta[]
   rendiciones           RendicionReparto[]
   cheques               Cheque[]
@@ -217,6 +219,8 @@ model Usuario {
   pedidos_reparto   Pedido[]                    @relation("RepartidorPedidos")
   hojas_de_ruta     HojaDeRuta[]                @relation("ChoferHojasDeRuta")
   liquidaciones_comision LiquidacionComision[]
+  compras_proveedor      CompraProveedor[]
+  movs_cc_prov_creados   MovimientoCCProveedor[]
 
   @@unique([tenantId, username])
   @@index([tenantId])
@@ -262,6 +266,7 @@ model Deposito {
   movimientosDestino MovimientoStock[] @relation("MovDestino")
   ventas             Venta[]           @relation("VentaDeposito")
   lotes              LoteStock[]
+  compras_proveedor  CompraProveedor[]
 
   createdAt DateTime @default(now())
 
@@ -290,6 +295,8 @@ model Proveedor {
   productos          Producto[]
   listas_precios     ProveedorListaPrecio[]
   cheques_endosados  Cheque[]
+  compras            CompraProveedor[]
+  movimientos_cc     MovimientoCCProveedor[]
   
   createdAt          DateTime               @default(now()) @map("creadoEn")
 
@@ -398,6 +405,7 @@ model Producto {
   historial_precios    HistorialPrecio[]
   detalles_pedido      DetallePedido[]
   compras              Compra[]
+  detalles_compra_prov DetalleCompraProveedor[]
 
   @@unique([tenantId, codigo_articulo])
   @@index([tenantId])
@@ -773,6 +781,7 @@ enum TipoMovimientoCaja {
   VENTA
   COBRO_CC
   RENDICION_REPARTO
+  PAGO_PROVEEDOR
 }
 
 // ============================================================================
@@ -1016,6 +1025,74 @@ model CompraImpuesto {
   nombre     String
   porcentaje Float?
   monto      Float
+}
+
+model CompraProveedor {
+  id                 Int                      @id @default(autoincrement())
+  tenantId           Int
+  tenant             Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  proveedorId        Int
+  proveedor          Proveedor                @relation(fields: [proveedorId], references: [id], onDelete: Cascade)
+
+  depositoId         Int?
+  deposito           Deposito?                @relation(fields: [depositoId], references: [id])
+
+  usuarioId          Int?
+  usuario            Usuario?                 @relation(fields: [usuarioId], references: [id])
+
+  fecha              DateTime                 @default(now())
+  numero_comprobante String?
+  total              Float
+  estado_pago        EstadoPago               @default(PENDIENTE)
+  saldo_pendiente    Float
+  notas              String?                  @db.Text
+
+  detalles           DetalleCompraProveedor[]
+  movimientos_cc     MovimientoCCProveedor[]
+
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+
+  @@index([tenantId])
+  @@index([proveedorId])
+}
+
+model DetalleCompraProveedor {
+  id           Int             @id @default(autoincrement())
+  compraId     Int
+  compra       CompraProveedor @relation(fields: [compraId], references: [id], onDelete: Cascade)
+
+  productoId   Int
+  producto     Producto        @relation(fields: [productoId], references: [id])
+
+  cantidad     Float
+  precio_costo Float
+  subtotal     Float
+}
+
+model MovimientoCCProveedor {
+  id           Int              @id @default(autoincrement())
+  tenantId     Int
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  proveedorId  Int
+  proveedor    Proveedor        @relation(fields: [proveedorId], references: [id], onDelete: Cascade)
+
+  compraId     Int?
+  compra       CompraProveedor? @relation(fields: [compraId], references: [id], onDelete: SetNull)
+
+  usuarioId    Int?
+  usuario      Usuario?         @relation(fields: [usuarioId], references: [id])
+
+  tipo         TipoMovimiento
+  monto        Float
+  metodo_pago  MetodoPago       @default(CONTADO)
+  fecha        DateTime         @default(now())
+  notas        String?          @db.Text
+
+  @@index([tenantId])
+  @@index([proveedorId])
 }
 
 // ============================================================================

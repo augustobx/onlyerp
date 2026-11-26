@@ -168,7 +168,7 @@ export async function cerrarCaja(cajaId: number, saldo_real_efectivo: number) {
       if (mov.metodo_pago === "CONTADO") {
         if (["APERTURA", "INGRESO_MANUAL", "VENTA", "COBRO_CC"].includes(mov.tipo)) {
           saldo_esperado_efectivo += mov.monto;
-        } else if (mov.tipo === "EGRESO_MANUAL") {
+        } else if (mov.tipo === "EGRESO_MANUAL" || mov.tipo === "PAGO_PROVEEDOR") {
           saldo_esperado_efectivo -= mov.monto;
         }
       }

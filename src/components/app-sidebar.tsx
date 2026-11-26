@@ -435,15 +435,26 @@ export function AppShell({
                     </Link>
                   )}
                   {hasMod("PROVEEDORES") && (
-                    <Link
-                      href="/proveedores"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={`flex items-center gap-2.5 px-3 py-1.5 font-semibold rounded-lg transition-colors ${
-                        pathname === "/proveedores" ? "bg-blue-500/20 text-blue-300" : "text-slate-400 hover:bg-slate-800/60 hover:text-white"
-                      }`}
-                    >
-                      <Building2 className="h-3.5 w-3.5 text-slate-400" /> Proveedores & Marcas
-                    </Link>
+                    <>
+                      <Link
+                        href="/proveedores"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={`flex items-center gap-2.5 px-3 py-1.5 font-semibold rounded-lg transition-colors ${
+                          pathname === "/proveedores" ? "bg-blue-500/20 text-blue-300" : "text-slate-400 hover:bg-slate-800/60 hover:text-white"
+                        }`}
+                      >
+                        <Building2 className="h-3.5 w-3.5 text-slate-400" /> Proveedores & Marcas
+                      </Link>
+                      <Link
+                        href="/proveedores/cuentas-corrientes"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={`flex items-center gap-2.5 px-3 py-1.5 font-semibold rounded-lg transition-colors ${
+                          pathname === "/proveedores/cuentas-corrientes" ? "bg-blue-500/20 text-blue-300" : "text-slate-400 hover:bg-slate-800/60 hover:text-white"
+                        }`}
+                      >
+                        <Landmark className="h-3.5 w-3.5 text-amber-400" /> Ctas. Ctes. Proveedores
+                      </Link>
+                    </>
                   )}
                 </div>
               )}

@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useEffect, useTransition } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import {
-    Building2, Users, Edit, Trash2, Plus, Loader2, X, Phone, Mail, MapPin, TrendingUp, AlertTriangle, ArrowRight, Package, Tag, Percent
+    Building2, Users, Edit, Trash2, Plus, Loader2, X, Phone, Mail, MapPin, TrendingUp, AlertTriangle, ArrowRight, Package, Tag, Percent, Landmark
 } from "lucide-react";
 
 import { getProveedoresCompleto, guardarProveedor, guardarMarca, eliminarMarca, actualizarPreciosMasivos, guardarProveedorListaPrecio } from "@/app/actions/proveedores";
@@ -441,6 +442,11 @@ export default function ProveedoresPage() {
                         <p className="text-sm text-slate-500 mt-0.5">Agenda comercial y control masivo de costos.</p>
                     </div>
                 </div>
+                <Link href="/proveedores/cuentas-corrientes">
+                    <Button className="bg-amber-600 hover:bg-amber-700 text-white font-bold shadow-sm">
+                        <Landmark className="h-4 w-4 mr-2" /> Cuentas Corrientes y Compras
+                    </Button>
+                </Link>
             </div>
 
             {/* PESTAÑAS */}

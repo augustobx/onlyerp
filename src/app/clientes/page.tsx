@@ -89,26 +89,40 @@ export default function ClientesPage() {
     const [activeTab, setActiveTab] = useState("resumen");
 
     // Cobrar Cta Cte
-    const [pagos, setPagos] = useState([{ metodo_pago: "CONTADO", monto: "" }]);
+    const [pagos, setPagos] = useState<any[]>([{ metodo_pago: "CONTADO", monto: "" }]);
     const [notasPago, setNotasPago] = useState("");
     const [procesandoCobro, setProcesandoCobro] = useState(false);
 
     const handleAddPago = () => setPagos([...pagos, { metodo_pago: "CONTADO", monto: "" }]);
     const handleRemovePago = (idx: number) => pagos.length > 1 && setPagos(pagos.filter((_, i) => i !== idx));
-    const handleUpdatePago = (idx: number, campo: string, valor: string) => {
+    const handleUpdatePago = (idx: number, campo: string, valor: any) => {
         const nuevos = [...pagos];
         (nuevos[idx] as any)[campo] = valor;
+        if (campo === "metodo_pago" && valor === "CHEQUE" && !nuevos[idx].cheque) {
+            nuevos[idx].cheque = {
+                numero_cheque: "",
+                banco: "",
+                fecha_cobro: new Date().toISOString().split("T")[0],
+                tipo: "FISICO",
+                nombre_librador: "",
+                cuit_librador: "",
+            };
+        }
         setPagos(nuevos);
     };
 
     const handleCobrarCtaCte = async () => {
-        const pagosValidos = pagos.map(p => ({ metodo_pago: p.metodo_pago, monto: Number(p.monto) })).filter(p => p.monto > 0);
+        const pagosValidos = pagos
+            .map(p => ({ metodo_pago: p.metodo_pago, monto: Number(p.monto), cheque: p.metodo_pago === "CHEQUE" ? p.cheque : undefined }))
+            .filter(p => p.monto > 0);
         if (pagosValidos.length === 0) return toast.error("Debe ingresar al menos un monto válido");
 
         setProcesandoCobro(true);
         const res = await cobrarCuentaCorriente(clienteAbierto.id, pagosValidos, notasPago);
         if (res.success) {
             toast.success("Pago registrado correctamente");
+            setPagos([{ metodo_pago: "CONTADO", monto: "" }]);
+            setNotasPago("");
             abrirCarpetaCliente(clienteAbierto); // recargar vista
         } else {
             toast.error(res.error || "Ocurrió un error");
@@ -479,25 +493,44 @@ export default function ClientesPage() {
 
                                                 <div className="space-y-3">
                                                     {pagos.map((pago, idx) => (
-                                                        <div key={idx} className="flex gap-3 items-center">
-                                                            <Select value={pago.metodo_pago} onValueChange={(v) => handleUpdatePago(idx, "metodo_pago", v || "")}>
-                                                                <SelectTrigger className="w-[180px] bg-slate-50 dark:bg-zinc-800 font-medium">
-                                                                    <SelectValue />
-                                                                </SelectTrigger>
-                                                                <SelectContent>
-                                                                    <SelectItem value="CONTADO">Efectivo</SelectItem>
-                                                                    <SelectItem value="TRANSFERENCIA">Transferencia</SelectItem>
-                                                                    <SelectItem value="TARJETA">Tarjeta</SelectItem>
-                                                                </SelectContent>
-                                                            </Select>
-                                                            <div className="relative flex-1">
-                                                                <span className="absolute left-3 top-2.5 text-slate-400 font-bold">$</span>
-                                                                <Input type="number" step="0.01" value={pago.monto} onChange={(e) => handleUpdatePago(idx, "monto", e.target.value)} placeholder="0.00" className="pl-7 font-mono font-bold" />
+                                                        <div key={idx} className="space-y-2">
+                                                            <div className="flex gap-3 items-center">
+                                                                <Select value={pago.metodo_pago} onValueChange={(v) => handleUpdatePago(idx, "metodo_pago", v || "")}>
+                                                                    <SelectTrigger className="w-[180px] bg-slate-50 dark:bg-zinc-800 font-medium">
+                                                                        <SelectValue />
+                                                                    </SelectTrigger>
+                                                                    <SelectContent>
+                                                                        <SelectItem value="CONTADO">Efectivo</SelectItem>
+                                                                        <SelectItem value="TRANSFERENCIA">Transferencia</SelectItem>
+                                                                        <SelectItem value="TARJETA">Tarjeta</SelectItem>
+                                                                        <SelectItem value="CHEQUE">Cheque (A Cartera)</SelectItem>
+                                                                    </SelectContent>
+                                                                </Select>
+                                                                <div className="relative flex-1">
+                                                                    <span className="absolute left-3 top-2.5 text-slate-400 font-bold">$</span>
+                                                                    <Input type="number" step="0.01" value={pago.monto} onChange={(e) => handleUpdatePago(idx, "monto", e.target.value)} placeholder="0.00" className="pl-7 font-mono font-bold" />
+                                                                </div>
+                                                                {pagos.length > 1 && (
+                                                                    <Button variant="ghost" size="icon" onClick={() => handleRemovePago(idx)} className="text-red-400 hover:text-red-600 shrink-0">
+                                                                        <X className="h-4 w-4" />
+                                                                    </Button>
+                                                                )}
                                                             </div>
-                                                            {pagos.length > 1 && (
-                                                                <Button variant="ghost" size="icon" onClick={() => handleRemovePago(idx)} className="text-red-400 hover:text-red-600 shrink-0">
-                                                                    <X className="h-4 w-4" />
-                                                                </Button>
+                                                            {pago.metodo_pago === "CHEQUE" && pago.cheque && (
+                                                                <div className="p-3 bg-indigo-50/40 dark:bg-indigo-500/5 border border-indigo-200 dark:border-indigo-500/20 rounded-lg grid grid-cols-2 md:grid-cols-3 gap-2">
+                                                                    <Input placeholder="N° Cheque *" value={pago.cheque.numero_cheque} onChange={(e) => handleUpdatePago(idx, "cheque", { ...pago.cheque, numero_cheque: e.target.value })} className="h-8 text-xs bg-white dark:bg-zinc-900" />
+                                                                    <Input placeholder="Banco *" value={pago.cheque.banco} onChange={(e) => handleUpdatePago(idx, "cheque", { ...pago.cheque, banco: e.target.value })} className="h-8 text-xs bg-white dark:bg-zinc-900" />
+                                                                    <Input type="date" value={pago.cheque.fecha_cobro} onChange={(e) => handleUpdatePago(idx, "cheque", { ...pago.cheque, fecha_cobro: e.target.value })} className="h-8 text-xs bg-white dark:bg-zinc-900" />
+                                                                    <Select value={pago.cheque.tipo} onValueChange={(v) => handleUpdatePago(idx, "cheque", { ...pago.cheque, tipo: v || "FISICO" })}>
+                                                                        <SelectTrigger className="h-8 text-xs bg-white dark:bg-zinc-900"><SelectValue /></SelectTrigger>
+                                                                        <SelectContent>
+                                                                            <SelectItem value="FISICO">Físico</SelectItem>
+                                                                            <SelectItem value="ECHEQ">eCheq</SelectItem>
+                                                                        </SelectContent>
+                                                                    </Select>
+                                                                    <Input placeholder="Librador (Opc.)" value={pago.cheque.nombre_librador} onChange={(e) => handleUpdatePago(idx, "cheque", { ...pago.cheque, nombre_librador: e.target.value })} className="h-8 text-xs bg-white dark:bg-zinc-900" />
+                                                                    <Input placeholder="CUIT (Opc.)" value={pago.cheque.cuit_librador} onChange={(e) => handleUpdatePago(idx, "cheque", { ...pago.cheque, cuit_librador: e.target.value })} className="h-8 text-xs bg-white dark:bg-zinc-900" />
+                                                                </div>
                                                             )}
                                                         </div>
                                                     ))}

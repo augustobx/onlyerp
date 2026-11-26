@@ -88,13 +88,20 @@ export async function getFichaCuentaCorriente(clienteId: number) {
       orderBy: { fecha_emision: "asc" },
     });
 
+    const historialCompras = await prisma.venta.findMany({
+      where: { tenantId: tenant.id, clienteId },
+      include: { detalles: { include: { producto: true } } },
+      orderBy: { fecha_emision: "desc" },
+      take: 100,
+    });
+
     const movimientos = await prisma.movimientoCuentaCorriente.findMany({
       where: { tenantId: tenant.id, clienteId },
       include: { venta: true },
       orderBy: { fecha: "desc" },
     });
 
-    return { success: true, data: { cliente, ventasPendientes, movimientos } };
+    return { success: true, data: { cliente, ventasPendientes, historialCompras, movimientos } };
   } catch {
     return { success: false, error: "Error al cargar la ficha del cliente." };
   }
@@ -110,6 +117,14 @@ export async function registrarPagoCC(data: {
   metodo_pago: string;
   notas: string;
   descuento_porcentaje?: number;
+  cheque?: {
+    numero_cheque: string;
+    banco: string;
+    fecha_cobro: string;
+    tipo: "FISICO" | "ECHEQ";
+    cuit_librador?: string;
+    nombre_librador?: string;
+  };
 }) {
   try {
     const tenant = await requireTenant();
@@ -117,6 +132,7 @@ export async function registrarPagoCC(data: {
     await prisma.$transaction(async (tx) => {
       const venta = await tx.venta.findFirst({
         where: { id: data.ventaId, tenantId: tenant.id },
+        include: { cliente: true },
       });
       if (!venta) throw new Error("Venta no encontrada.");
       if (data.monto <= 0) throw new Error("El monto debe ser mayor a 0.");
@@ -125,10 +141,19 @@ export async function registrarPagoCC(data: {
       const usuarioId = (session as any)?.id ? Number((session as any).id) : null;
       const sucursalId = (session as any)?.sucursalId ? Number((session as any).sucursalId) : null;
 
-      const cajaAbierta = sucursalId
-        ? await tx.cajaDiaria.findFirst({ where: { tenantId: tenant.id, estado: "ABIERTA", sucursalId } })
-        : await tx.cajaDiaria.findFirst({ where: { tenantId: tenant.id, estado: "ABIERTA" } });
-      if (!cajaAbierta) throw new Error("Debe abrir la caja diaria en el menú Caja para registrar cobros.");
+      let cajaAbierta: any = null;
+      if (data.metodo_pago !== "CHEQUE") {
+        cajaAbierta = sucursalId
+          ? await tx.cajaDiaria.findFirst({ where: { tenantId: tenant.id, estado: "ABIERTA", sucursalId } })
+          : await tx.cajaDiaria.findFirst({ where: { tenantId: tenant.id, estado: "ABIERTA" } });
+        if (!cajaAbierta) throw new Error("Debe abrir la caja diaria en el menú Caja para registrar cobros.");
+      }
+
+      if (data.metodo_pago === "CHEQUE") {
+        if (!data.cheque?.numero_cheque || !data.cheque?.banco || !data.cheque?.fecha_cobro) {
+          throw new Error("Complete los datos obligatorios del cheque (Número, Banco y Fecha de Cobro).");
+        }
+      }
 
       const descPorcentaje = data.descuento_porcentaje || 0;
       const montoDescuento = data.monto * (descPorcentaje / 100);
@@ -147,12 +172,17 @@ export async function registrarPagoCC(data: {
         data: { saldo_pendiente: nuevoSaldo < 0 ? 0 : nuevoSaldo, estado_pago: nuevoEstado },
       });
 
+      const chequeInfoStr =
+        data.metodo_pago === "CHEQUE" && data.cheque
+          ? ` | Cheque ${data.cheque.banco} N° ${data.cheque.numero_cheque}`
+          : "";
+
       const notasConDescuento =
         descPorcentaje > 0
-          ? `${data.notas || ""} | Descuento por pronto pago: ${descPorcentaje}% (-$${montoDescuento.toFixed(2)})`
-          : data.notas || `Pago para comprobante ${venta.numero_comprobante}`;
+          ? `${data.notas || ""}${chequeInfoStr} | Descuento por pronto pago: ${descPorcentaje}% (-$${montoDescuento.toFixed(2)})`
+          : `${data.notas || `Pago para comprobante ${venta.numero_comprobante}`}${chequeInfoStr}`;
 
-      await tx.movimientoCuentaCorriente.create({
+      const movCc = await tx.movimientoCuentaCorriente.create({
         data: {
           tenantId: tenant.id,
           clienteId: data.clienteId,
@@ -166,22 +196,52 @@ export async function registrarPagoCC(data: {
         },
       });
 
-      await tx.movimientoCaja.create({
-        data: {
-          cajaId: cajaAbierta.id,
-          tipo: "COBRO_CC",
-          metodo_pago: data.metodo_pago as any,
-          monto: montoEfectivo,
-          descripcion: `Abono CC (Fac. #${venta.numero_comprobante})${
-            descPorcentaje > 0 ? ` - Desc. ${descPorcentaje}%` : ""
-          }${data.notas ? ` | Notas: ${data.notas}` : ""}`,
-          ventaId: venta.id,
-          usuarioId,
-        },
-      });
+      if (data.metodo_pago === "CHEQUE" && data.cheque) {
+        await tx.cheque.create({
+          data: {
+            tenantId: tenant.id,
+            numero_cheque: data.cheque.numero_cheque.trim(),
+            banco: data.cheque.banco.trim(),
+            cuit_librador: data.cheque.cuit_librador?.trim() || venta.cliente?.dni_cuit || null,
+            nombre_librador: data.cheque.nombre_librador?.trim() || venta.cliente?.nombre_razon_social || null,
+            monto: montoEfectivo,
+            fecha_emision: new Date(),
+            fecha_cobro: new Date(data.cheque.fecha_cobro),
+            tipo: data.cheque.tipo || "FISICO",
+            origen: "TERCERO_CLIENTE",
+            estado: "EN_CARTERA",
+            clienteId: data.clienteId,
+            ventaId: data.ventaId,
+            movimientoCcId: movCc.id,
+            notas: `Cobro Cta. Cte. (Comp. #${venta.numero_comprobante})${data.notas ? ` | ${data.notas}` : ""}`,
+            movimientos_hist: {
+              create: {
+                estado_origen: "EN_CARTERA",
+                estado_destino: "EN_CARTERA",
+                motivo: `Ingreso por cobro Cta. Cte. Factura #${venta.numero_comprobante}`,
+              },
+            },
+          },
+        });
+      } else if (cajaAbierta) {
+        await tx.movimientoCaja.create({
+          data: {
+            cajaId: cajaAbierta.id,
+            tipo: "COBRO_CC",
+            metodo_pago: data.metodo_pago as any,
+            monto: montoEfectivo,
+            descripcion: `Abono CC (Fac. #${venta.numero_comprobante})${
+              descPorcentaje > 0 ? ` - Desc. ${descPorcentaje}%` : ""
+            }${data.notas ? ` | Notas: ${data.notas}` : ""}`,
+            ventaId: venta.id,
+            usuarioId,
+          },
+        });
+      }
     });
 
     revalidatePath("/cuentas-corrientes");
+    revalidatePath("/finanzas/cartera-valores");
     revalidatePath("/caja");
     return { success: true };
   } catch (error: any) {

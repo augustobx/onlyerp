@@ -8,8 +8,9 @@ import {
     User, Calendar, DollarSign, FileText, CheckCircle2, Package
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
-import { getPresupuestoById, convertirPresupuestoAVenta, cancelarPresupuesto } from "@/app/actions/presupuestos";
+import { getPresupuestoById, cancelarPresupuesto } from "@/app/actions/presupuestos";
 import { getClientSession } from "@/app/actions/auth";
 import { getSucursales } from "@/app/actions/configuracion";
 
@@ -27,6 +28,7 @@ const ESTADO_BADGES: Record<string, { label: string; color: string }> = {
 
 export default function PresupuestoDetallePage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = use(params);
+    const router = useRouter();
     const [isPending, startTransition] = useTransition();
     const [presupuesto, setPresupuesto] = useState<any>(null);
     const [loading, setLoading] = useState(true);
@@ -58,38 +60,7 @@ export default function PresupuestoDetallePage({ params }: { params: Promise<{ i
 
     const handleConvertir = () => {
         if (!presupuesto) return;
-        if (!sucursalActivaId || !depositoActivoId) return toast.error("Debe tener una sucursal y depósito activos en la configuración para vender.");
-        if (!confirm(`¿Convertir este presupuesto a venta por $${presupuesto.total.toFixed(2)}? Se descontará el stock.`)) return;
-
-        startTransition(async () => {
-            const res = await convertirPresupuestoAVenta(presupuesto.id, {
-                clienteId: presupuesto.clienteId,
-                listaPrecioId: presupuesto.listaPrecioId,
-                tipo_comprobante: "COMPROBANTE_X",
-                pagos: [{ metodo_pago: "CONTADO", monto: presupuesto.total }],
-                subtotal: presupuesto.subtotal,
-                descuento_global: presupuesto.descuento_global,
-                total: presupuesto.total,
-                sucursalId: sucursalActivaId as number,
-                depositoId: depositoActivoId as number,
-                carrito: presupuesto.detalles.map((d: any) => ({
-                    productoId: d.productoId,
-                    cantidad: d.cantidad,
-                    precio_unitario: d.precio_unitario,
-                    descuento_individual: d.descuento_individual || 0,
-                    precio_final: d.precio_final,
-                    subtotal: d.subtotal,
-                }))
-            });
-            if (res.success) {
-                toast.success("¡Presupuesto convertido a venta exitosamente!");
-                // Reload
-                const res2 = await getPresupuestoById(presupuesto.id);
-                if (res2.success) setPresupuesto(res2.data);
-            } else {
-                toast.error(res.error);
-            }
-        });
+        router.push(`/ventas?presupuestoId=${presupuesto.id}`);
     };
 
     const handleCancelar = () => {

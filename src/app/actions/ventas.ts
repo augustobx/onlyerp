@@ -536,6 +536,14 @@ export async function registrarVenta(data: any) {
           });
         }
 
+        // 6. SI PROVIENE DE UN PRESUPUESTO, MARCARLO COMO CONVERTIDO
+        if (data.presupuestoOrigenId) {
+          await tx.presupuesto.updateMany({
+            where: { id: data.presupuestoOrigenId, tenantId: tenant.id, estado: "PENDIENTE" },
+            data: { estado: "CONVERTIDO" },
+          });
+        }
+
         return nuevaVenta;
       },
       {
@@ -548,6 +556,7 @@ export async function registrarVenta(data: any) {
     revalidatePath("/inventario");
     revalidatePath("/historial");
     revalidatePath("/caja");
+    if (data.presupuestoOrigenId) revalidatePath("/presupuestos");
 
     return { success: true, data: resultado, ventaId: resultado.id };
   } catch (error: any) {

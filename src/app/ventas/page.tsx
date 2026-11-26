@@ -16,6 +16,7 @@ import { crearCliente, getResumenFinancieroCliente } from "@/app/actions/cliente
 import { getClientSession } from "@/app/actions/auth";
 import { getVendedoresActivos } from "@/app/actions/usuarios";
 import { registrarPedidoPWA } from "@/app/actions/pedidos";
+import { getPresupuestoById } from "@/app/actions/presupuestos";
 import {
     calcularPrecioConCascada, redondearPrecio,
     formatCantidad, getUnidadLabel, getStepParaMedicion,
@@ -126,6 +127,7 @@ function PosTerminal({ tabId, allOtherCarts, updateCartInfo }: any) {
 
     // Cuenta Corriente
     const [diasCongelamiento, setDiasCongelamiento] = useState<number>(15);
+    const [presupuestoOrigenId, setPresupuestoOrigenId] = useState<number | null>(null);
 
     useEffect(() => {
         if (updateCartInfo) updateCartInfo(carrito);
@@ -164,12 +166,59 @@ function PosTerminal({ tabId, allOtherCarts, updateCartInfo }: any) {
                 }
             }
 
-            // === AUTO CONSUMIDOR FINAL ===
-            const cf = await getConsumidorFinal();
-            if (cf) {
-                setClienteSeleccionado(cf);
-                if (cf.lista_default_id) setListaPrecioSeleccionada(String(cf.lista_default_id));
-                if (cf.comprobante_default) setTipoComprobante(cf.comprobante_default);
+            // === AUTO CONSUMIDOR FINAL O PRESUPUESTO PRECARGADO ===
+            const urlParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+            const presIdParam = tabId === 1 ? urlParams?.get("presupuestoId") : null;
+            let presupuestoCargado = false;
+
+            if (presIdParam) {
+                const resPres = await getPresupuestoById(Number(presIdParam));
+                if (resPres.success && resPres.data) {
+                    const p = resPres.data;
+                    if (p.estado !== "PENDIENTE") {
+                        toast.error("El presupuesto seleccionado ya fue convertido o cancelado.");
+                    } else {
+                        presupuestoCargado = true;
+                        setPresupuestoOrigenId(p.id);
+                        if (p.cliente) {
+                            setClienteSeleccionado(p.cliente);
+                            if (p.cliente.direccion) setDireccionEnvio(p.cliente.direccion);
+                            if (p.cliente.comprobante_default) setTipoComprobante(p.cliente.comprobante_default);
+                        }
+                        if (p.listaPrecioId) setListaPrecioSeleccionada(String(p.listaPrecioId));
+                        if (p.subtotal > 0 && p.descuento_global > 0) {
+                            setDescuentoGlobal(Number(((p.descuento_global / p.subtotal) * 100).toFixed(2)));
+                        }
+                        setDetallesVenta(`Convertido desde Presupuesto #${String(p.numero).padStart(6, "0")}${p.notas ? ` | ${p.notas}` : ""}`);
+                        setCarrito(
+                            (p.detalles || []).map((d: any) => ({
+                                productoId: d.productoId,
+                                nombre: d.producto?.nombre_producto || "Producto",
+                                codigo: d.producto?.codigo_articulo || "",
+                                cantidad: d.cantidad,
+                                precio_unitario: d.precio_unitario,
+                                descuento_individual: d.descuento_individual || 0,
+                                precio_final: d.precio_final,
+                                subtotal: d.subtotal,
+                                stock_actual: 0,
+                                tipo_medicion: (d.producto?.tipo_medicion || "UNIDAD") as TipoMedicionType,
+                                _rawProducto: d.producto,
+                            }))
+                        );
+                        toast.success(`Presupuesto #${String(p.numero).padStart(6, "0")} cargado. Seleccioná el comprobante y la forma de cobro.`);
+                    }
+                } else {
+                    toast.error(resPres.error || "No se pudo cargar el presupuesto.");
+                }
+            }
+
+            if (!presupuestoCargado) {
+                const cf = await getConsumidorFinal();
+                if (cf) {
+                    setClienteSeleccionado(cf);
+                    if (cf.lista_default_id) setListaPrecioSeleccionada(String(cf.lista_default_id));
+                    if (cf.comprobante_default) setTipoComprobante(cf.comprobante_default);
+                }
             }
         };
         init();
@@ -532,6 +581,7 @@ function PosTerminal({ tabId, allOtherCarts, updateCartInfo }: any) {
                 subtotal: subtotalVenta,
                 descuento_global: descuentoGlobalVenta,
                 total: totalVenta,
+                presupuestoOrigenId: presupuestoOrigenId || undefined,
                 carrito: finalCarrito
             };
 
@@ -565,6 +615,7 @@ function PosTerminal({ tabId, allOtherCarts, updateCartInfo }: any) {
                 setDireccionEnvio("");
                 setDetallesVenta("");
                 setComentarioVenta("");
+                setPresupuestoOrigenId(null);
                 setPagos([{ metodo_pago: "CONTADO", monto: "" }]);
                 fetchNumeros();
             } else {

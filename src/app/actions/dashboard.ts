@@ -94,7 +94,7 @@ export async function getDashboardMetrics() {
     if (cajaActiva) {
       cajaActiva.movimientos.forEach((m) => {
         if (m.metodo_pago === "CONTADO") {
-          if (m.tipo === "EGRESO_MANUAL") efectivoEnCaja -= m.monto;
+          if (m.tipo === "EGRESO_MANUAL" || m.tipo === "PAGO_PROVEEDOR") efectivoEnCaja -= m.monto;
           else efectivoEnCaja += m.monto;
         }
       });

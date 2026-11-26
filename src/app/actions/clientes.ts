@@ -250,7 +250,18 @@ export async function getResumenFinancieroCliente(id: number) {
 
 export async function cobrarCuentaCorriente(
   clienteId: number,
-  pagos: { metodo_pago: string; monto: number }[],
+  pagos: {
+    metodo_pago: string;
+    monto: number;
+    cheque?: {
+      numero_cheque: string;
+      banco: string;
+      fecha_cobro: string;
+      tipo: "FISICO" | "ECHEQ";
+      cuit_librador?: string;
+      nombre_librador?: string;
+    };
+  }[],
   notas: string
 ) {
   try {
@@ -262,13 +273,22 @@ export async function cobrarCuentaCorriente(
     let restanteAbono = montoTotalAbonado;
 
     await prisma.$transaction(async (tx) => {
-      const cajaAbierta = await tx.cajaDiaria.findFirst({
-        where: { tenantId: tenant.id, estado: "ABIERTA" },
-      });
-      if (!cajaAbierta) throw new Error("No hay caja abierta para recibir el pago");
+      const necesitaCaja = pagos.some((p) => p.metodo_pago !== "CHEQUE" && p.metodo_pago !== "SALDO_A_FAVOR" && p.metodo_pago !== "CUENTA_CORRIENTE");
+      const cajaAbierta = necesitaCaja
+        ? await tx.cajaDiaria.findFirst({ where: { tenantId: tenant.id, estado: "ABIERTA" } })
+        : null;
+      if (necesitaCaja && !cajaAbierta) throw new Error("No hay caja abierta para recibir el pago");
+
+      const cliente = await tx.cliente.findFirst({ where: { id: clienteId, tenantId: tenant.id } });
 
       for (const pago of pagos) {
-        await tx.movimientoCuentaCorriente.create({
+        if (pago.metodo_pago === "CHEQUE") {
+          if (!pago.cheque?.numero_cheque || !pago.cheque?.banco || !pago.cheque?.fecha_cobro) {
+            throw new Error("Complete los datos obligatorios del cheque (Número, Banco, Fecha de Cobro).");
+          }
+        }
+
+        const movCc = await tx.movimientoCuentaCorriente.create({
           data: {
             tenantId: tenant.id,
             clienteId,
@@ -279,7 +299,33 @@ export async function cobrarCuentaCorriente(
           },
         });
 
-        if (pago.metodo_pago !== "SALDO_A_FAVOR" && pago.metodo_pago !== "CUENTA_CORRIENTE") {
+        if (pago.metodo_pago === "CHEQUE" && pago.cheque) {
+          await tx.cheque.create({
+            data: {
+              tenantId: tenant.id,
+              numero_cheque: pago.cheque.numero_cheque.trim(),
+              banco: pago.cheque.banco.trim(),
+              cuit_librador: pago.cheque.cuit_librador?.trim() || cliente?.dni_cuit || null,
+              nombre_librador: pago.cheque.nombre_librador?.trim() || cliente?.nombre_razon_social || null,
+              monto: pago.monto,
+              fecha_emision: new Date(),
+              fecha_cobro: new Date(pago.cheque.fecha_cobro),
+              tipo: pago.cheque.tipo || "FISICO",
+              origen: "TERCERO_CLIENTE",
+              estado: "EN_CARTERA",
+              clienteId,
+              movimientoCcId: movCc.id,
+              notas: `Cobro Cta. Cte. Cliente #${clienteId}${notas ? ` - ${notas}` : ""}`,
+              movimientos_hist: {
+                create: {
+                  estado_origen: "EN_CARTERA",
+                  estado_destino: "EN_CARTERA",
+                  motivo: `Ingreso por cobro Cta. Cte. desde Ficha Cliente`,
+                },
+              },
+            },
+          });
+        } else if (pago.metodo_pago !== "SALDO_A_FAVOR" && pago.metodo_pago !== "CUENTA_CORRIENTE" && cajaAbierta) {
           await tx.movimientoCaja.create({
             data: {
               cajaId: cajaAbierta.id,
@@ -317,6 +363,8 @@ export async function cobrarCuentaCorriente(
 
     revalidatePath("/clientes");
     revalidatePath("/ventas");
+    revalidatePath("/cuentas-corrientes");
+    revalidatePath("/finanzas/cartera-valores");
     revalidatePath("/caja");
 
     return { success: true };

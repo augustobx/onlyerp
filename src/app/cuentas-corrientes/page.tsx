@@ -4,7 +4,8 @@ import { useState, useEffect, useTransition } from "react";
 import { toast } from "sonner";
 import {
     Users, AlertTriangle, BadgeDollarSign, FileText,
-    History, DollarSign, Calculator, X, Loader2, ArrowRight, Search, Landmark, MessageCircle
+    History, DollarSign, Calculator, X, Loader2, ArrowRight, Search, Landmark, MessageCircle,
+    Printer, ChevronDown, ChevronUp, ShoppingBag
 } from "lucide-react";
 
 import {
@@ -23,6 +24,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export default function CuentasCorrientesPage() {
     const [isPending, startTransition] = useTransition();
@@ -46,6 +48,15 @@ export default function CuentasCorrientesPage() {
     const [metodoPago, setMetodoPago] = useState("CONTADO");
     const [notasPago, setNotasPago] = useState("");
     const [descuentoPago, setDescuentoPago] = useState<string>("");
+    const [expandedVentaId, setExpandedVentaId] = useState<number | null>(null);
+    const [chequeData, setChequeData] = useState({
+        numero_cheque: "",
+        banco: "",
+        fecha_cobro: new Date().toISOString().split("T")[0],
+        tipo: "FISICO" as "FISICO" | "ECHEQ",
+        nombre_librador: "",
+        cuit_librador: "",
+    });
 
     const cargarDeudores = () => {
         setLoading(true);
@@ -117,14 +128,23 @@ export default function CuentasCorrientesPage() {
                 metodo_pago: metodoPago,
                 notas: notasPago,
                 descuento_porcentaje: descuentoPago ? Number(descuentoPago) : undefined,
+                cheque: metodoPago === "CHEQUE" ? chequeData : undefined,
             });
 
             if (res.success) {
-                toast.success("¡Recibo registrado exitosamente!");
+                toast.success(metodoPago === "CHEQUE" ? "¡Recibo registrado y cheque ingresado a Cartera!" : "¡Recibo registrado exitosamente!");
                 setVentaCobrar(null);
                 setMontoPago("");
                 setNotasPago("");
                 setDescuentoPago("");
+                setChequeData({
+                    numero_cheque: "",
+                    banco: "",
+                    fecha_cobro: new Date().toISOString().split("T")[0],
+                    tipo: "FISICO",
+                    nombre_librador: "",
+                    cuit_librador: "",
+                });
                 if (fichaCliente) handleAbrirFicha(fichaCliente.cliente.id);
                 cargarDeudores();
             } else {
@@ -344,61 +364,180 @@ export default function CuentasCorrientesPage() {
 
                         <div className="flex-1 overflow-y-auto p-0 flex flex-col md:flex-row">
 
-                            {/* COLUMNA IZQUIERDA: FACTURAS PENDIENTES */}
+                            {/* COLUMNA IZQUIERDA: FACTURAS PENDIENTES E HISTORIAL DE COMPRAS */}
                             <div className="flex-1 p-5 border-b md:border-b-0 md:border-r border-slate-100 dark:border-zinc-800 bg-slate-50/30">
-                                <h4 className="font-bold text-xs uppercase text-slate-400 tracking-wider mb-4 flex items-center gap-1">
-                                    <BadgeDollarSign className="h-3.5 w-3.5" /> Facturas por Cobrar
-                                </h4>
+                                <Tabs defaultValue="pendientes" className="w-full">
+                                    <TabsList className="mb-4 w-full grid grid-cols-2">
+                                        <TabsTrigger value="pendientes" className="text-xs font-bold">
+                                            <BadgeDollarSign className="h-3.5 w-3.5 mr-1.5" /> Por Cobrar ({fichaCliente.ventasPendientes.length})
+                                        </TabsTrigger>
+                                        <TabsTrigger value="historial" className="text-xs font-bold">
+                                            <ShoppingBag className="h-3.5 w-3.5 mr-1.5" /> Historial Compras ({fichaCliente.historialCompras?.length || 0})
+                                        </TabsTrigger>
+                                    </TabsList>
 
-                                {fichaCliente.ventasPendientes.length === 0 ? (
-                                    <div className="p-8 text-center border border-dashed border-slate-200 rounded-xl text-slate-400 text-sm font-medium">Este cliente no tiene deudas pendientes.</div>
-                                ) : (
-                                    <div className="space-y-4">
-                                        {fichaCliente.ventasPendientes.map((venta: any) => {
-                                            const estaVencida = venta.fecha_vencimiento_cc && new Date(venta.fecha_vencimiento_cc) < new Date();
+                                    <TabsContent value="pendientes" className="mt-0">
+                                        {fichaCliente.ventasPendientes.length === 0 ? (
+                                            <div className="p-8 text-center border border-dashed border-slate-200 rounded-xl text-slate-400 text-sm font-medium">Este cliente no tiene deudas pendientes.</div>
+                                        ) : (
+                                            <div className="space-y-4">
+                                                {fichaCliente.ventasPendientes.map((venta: any) => {
+                                                    const estaVencida = venta.fecha_vencimiento_cc && new Date(venta.fecha_vencimiento_cc) < new Date();
+                                                    const isExp = expandedVentaId === venta.id;
 
-                                            return (
-                                                <Card key={venta.id} className={`shadow-sm overflow-hidden border ${estaVencida ? 'border-red-200 dark:border-red-500/30' : 'border-slate-200 dark:border-zinc-700'}`}>
-                                                    <div className={`p-4 flex flex-col sm:flex-row justify-between sm:items-center gap-4 border-b ${estaVencida ? 'bg-red-50/50 dark:bg-red-500/5 border-red-100' : 'bg-slate-50/50 border-slate-100'}`}>
-                                                        <div>
-                                                            <p className="font-semibold text-sm text-slate-900 dark:text-white">Fac. {venta.tipo_comprobante.replace('_', ' ')} 000{venta.punto_venta}-{String(venta.numero_comprobante).padStart(8, '0')}</p>
-                                                            <p className="text-xs text-slate-500 mt-1">Emitida: {new Date(venta.fecha_emision).toLocaleDateString('es-AR')}</p>
-                                                        </div>
-                                                        <div className="text-left sm:text-right">
-                                                            {estaVencida ? (
-                                                                <Badge variant="outline" className="border-red-200 text-red-600 bg-red-50 font-bold mb-1 text-[10px] uppercase tracking-wider">
-                                                                    <AlertTriangle className="h-3 w-3 mr-1" /> Precio Vencido
-                                                                </Badge>
-                                                            ) : (
-                                                                <p className="text-[10px] uppercase font-bold text-emerald-600 mb-1 tracking-wider">Congelado hasta: {venta.fecha_vencimiento_cc ? new Date(venta.fecha_vencimiento_cc).toLocaleDateString('es-AR') : 'N/A'}</p>
+                                                    return (
+                                                        <Card key={venta.id} className={`shadow-sm overflow-hidden border ${estaVencida ? 'border-red-200 dark:border-red-500/30' : 'border-slate-200 dark:border-zinc-700'}`}>
+                                                            <div className={`p-4 flex flex-col sm:flex-row justify-between sm:items-center gap-4 border-b ${estaVencida ? 'bg-red-50/50 dark:bg-red-500/5 border-red-100' : 'bg-slate-50/50 border-slate-100'}`}>
+                                                                <div>
+                                                                    <p className="font-semibold text-sm text-slate-900 dark:text-white">Fac. {venta.tipo_comprobante.replace('_', ' ')} 000{venta.punto_venta}-{String(venta.numero_comprobante).padStart(8, '0')}</p>
+                                                                    <p className="text-xs text-slate-500 mt-1">Emitida: {new Date(venta.fecha_emision).toLocaleDateString('es-AR')} • {venta.detalles?.length || 0} ítems</p>
+                                                                </div>
+                                                                <div className="text-left sm:text-right">
+                                                                    {estaVencida ? (
+                                                                        <Badge variant="outline" className="border-red-200 text-red-600 bg-red-50 font-bold mb-1 text-[10px] uppercase tracking-wider">
+                                                                            <AlertTriangle className="h-3 w-3 mr-1" /> Precio Vencido
+                                                                        </Badge>
+                                                                    ) : (
+                                                                        <p className="text-[10px] uppercase font-bold text-emerald-600 mb-1 tracking-wider">Congelado hasta: {venta.fecha_vencimiento_cc ? new Date(venta.fecha_vencimiento_cc).toLocaleDateString('es-AR') : 'N/A'}</p>
+                                                                    )}
+                                                                    <p className="text-xl font-black text-slate-900 dark:text-white">${venta.saldo_pendiente.toFixed(2)}</p>
+                                                                    <p className="text-[10px] text-slate-400 font-medium">Total original: ${venta.total.toFixed(2)}</p>
+                                                                </div>
+                                                            </div>
+                                                            {isExp && (
+                                                                <div className="p-3 bg-slate-50/70 dark:bg-zinc-900/60 border-b border-slate-100 dark:border-zinc-800 overflow-x-auto custom-scrollbar">
+                                                                    <table className="w-full text-xs min-w-[420px]">
+                                                                        <thead className="text-[10px] uppercase text-slate-400 border-b">
+                                                                            <tr>
+                                                                                <th className="py-1.5 text-left">Producto</th>
+                                                                                <th className="py-1.5 text-center">Cant.</th>
+                                                                                <th className="py-1.5 text-right">P. Unit</th>
+                                                                                <th className="py-1.5 text-right">Subtotal</th>
+                                                                            </tr>
+                                                                        </thead>
+                                                                        <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
+                                                                            {venta.detalles?.map((det: any) => (
+                                                                                <tr key={det.id}>
+                                                                                    <td className="py-1.5 font-medium">{det.producto?.nombre_producto || "Producto"}</td>
+                                                                                    <td className="py-1.5 text-center">{det.cantidad}</td>
+                                                                                    <td className="py-1.5 text-right font-mono">${det.precio_final.toFixed(2)}</td>
+                                                                                    <td className="py-1.5 text-right font-bold">${det.subtotal.toFixed(2)}</td>
+                                                                                </tr>
+                                                                            ))}
+                                                                        </tbody>
+                                                                    </table>
+                                                                </div>
                                                             )}
-                                                            <p className="text-xl font-black text-slate-900 dark:text-white">${venta.saldo_pendiente.toFixed(2)}</p>
-                                                            <p className="text-[10px] text-slate-400 font-medium">Total original: ${venta.total.toFixed(2)}</p>
+                                                            <div className="p-3 bg-white dark:bg-zinc-900 flex justify-between items-center gap-2 flex-wrap">
+                                                                <div className="flex gap-1.5">
+                                                                    <Button variant="ghost" size="sm" onClick={() => setExpandedVentaId(isExp ? null : venta.id)} className="h-8 text-xs text-slate-600">
+                                                                        {isExp ? <ChevronUp className="h-3.5 w-3.5 mr-1" /> : <ChevronDown className="h-3.5 w-3.5 mr-1" />} Detalle
+                                                                    </Button>
+                                                                    <a href={`/imprimir/ticket/${venta.id}`} target="_blank" rel="noreferrer">
+                                                                        <Button variant="outline" size="sm" className="h-8 text-xs"><Printer className="h-3.5 w-3.5 mr-1" /> Ticket</Button>
+                                                                    </a>
+                                                                    <a href={`/imprimir/a4/${venta.id}`} target="_blank" rel="noreferrer">
+                                                                        <Button variant="outline" size="sm" className="h-8 text-xs"><FileText className="h-3.5 w-3.5 mr-1" /> Factura A4</Button>
+                                                                    </a>
+                                                                </div>
+                                                                <div className="flex gap-2">
+                                                                    {estaVencida && (
+                                                                        <Button
+                                                                            variant="outline"
+                                                                            onClick={() => handleRecalcular(venta.id)}
+                                                                            disabled={isPending}
+                                                                            className="h-8 text-xs font-semibold border-orange-200 text-orange-600 hover:bg-orange-50 hover:text-orange-700"
+                                                                        >
+                                                                            <Calculator className="h-3.5 w-3.5 mr-1.5" /> Actualizar Inflación
+                                                                        </Button>
+                                                                    )}
+                                                                    <Button
+                                                                        onClick={() => { setVentaCobrar(venta); setMontoPago(String(venta.saldo_pendiente)); }}
+                                                                        className="h-8 text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white"
+                                                                    >
+                                                                        <DollarSign className="h-3.5 w-3.5 mr-1" /> Cobrar
+                                                                    </Button>
+                                                                </div>
+                                                            </div>
+                                                        </Card>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                    </TabsContent>
+
+                                    <TabsContent value="historial" className="mt-0 space-y-3">
+                                        {(!fichaCliente.historialCompras || fichaCliente.historialCompras.length === 0) ? (
+                                            <div className="p-8 text-center border border-dashed border-slate-200 rounded-xl text-slate-400 text-sm font-medium">Este cliente no registra compras aún.</div>
+                                        ) : (
+                                            fichaCliente.historialCompras.map((venta: any) => {
+                                                const isExp = expandedVentaId === venta.id;
+                                                return (
+                                                    <Card key={venta.id} className="shadow-sm overflow-hidden border border-slate-200 dark:border-zinc-700">
+                                                        <div className="p-3.5 flex flex-col sm:flex-row justify-between sm:items-center gap-2 bg-white dark:bg-zinc-900">
+                                                            <div>
+                                                                <div className="flex items-center gap-2">
+                                                                    <p className="font-semibold text-sm text-slate-900 dark:text-white">
+                                                                        {venta.tipo_comprobante.replace('_', ' ')} 000{venta.punto_venta}-{String(venta.numero_comprobante).padStart(8, '0')}
+                                                                    </p>
+                                                                    <Badge variant="outline" className={`text-[10px] ${venta.estado_pago === 'PAGADO' ? 'border-emerald-200 text-emerald-700 bg-emerald-50' : venta.estado_pago === 'PARCIAL' ? 'border-amber-200 text-amber-700 bg-amber-50' : 'border-red-200 text-red-700 bg-red-50'}`}>
+                                                                        {venta.estado_pago}
+                                                                    </Badge>
+                                                                </div>
+                                                                <p className="text-xs text-slate-500 mt-0.5">
+                                                                    {new Date(venta.fecha_emision).toLocaleDateString('es-AR')} • {venta.detalles?.length || 0} ítems
+                                                                </p>
+                                                            </div>
+                                                            <div className="text-right">
+                                                                <p className="font-black text-base text-slate-900 dark:text-white">${venta.total.toFixed(2)}</p>
+                                                                {venta.saldo_pendiente > 0 && (
+                                                                    <p className="text-[10px] text-red-600 font-bold">Pendiente: ${venta.saldo_pendiente.toFixed(2)}</p>
+                                                                )}
+                                                            </div>
                                                         </div>
-                                                    </div>
-                                                    <div className="p-3 bg-white dark:bg-zinc-900 flex justify-end gap-2 flex-wrap">
-                                                        {estaVencida && (
-                                                            <Button
-                                                                variant="outline"
-                                                                onClick={() => handleRecalcular(venta.id)}
-                                                                disabled={isPending}
-                                                                className="h-8 text-xs font-semibold border-orange-200 text-orange-600 hover:bg-orange-50 hover:text-orange-700"
-                                                            >
-                                                                <Calculator className="h-3.5 w-3.5 mr-1.5" /> Actualizar Inflación
-                                                            </Button>
+                                                        {isExp && (
+                                                            <div className="p-3 bg-slate-50/70 dark:bg-zinc-900/60 border-t border-slate-100 dark:border-zinc-800 overflow-x-auto custom-scrollbar">
+                                                                <table className="w-full text-xs min-w-[420px]">
+                                                                    <thead className="text-[10px] uppercase text-slate-400 border-b">
+                                                                        <tr>
+                                                                            <th className="py-1.5 text-left">Producto</th>
+                                                                            <th className="py-1.5 text-center">Cant.</th>
+                                                                            <th className="py-1.5 text-right">P. Unit</th>
+                                                                            <th className="py-1.5 text-right">Subtotal</th>
+                                                                        </tr>
+                                                                    </thead>
+                                                                    <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
+                                                                        {venta.detalles?.map((det: any) => (
+                                                                            <tr key={det.id}>
+                                                                                <td className="py-1.5 font-medium">{det.producto?.nombre_producto || "Producto"}</td>
+                                                                                <td className="py-1.5 text-center">{det.cantidad}</td>
+                                                                                <td className="py-1.5 text-right font-mono">${det.precio_final.toFixed(2)}</td>
+                                                                                <td className="py-1.5 text-right font-bold">${det.subtotal.toFixed(2)}</td>
+                                                                            </tr>
+                                                                        ))}
+                                                                    </tbody>
+                                                                </table>
+                                                            </div>
                                                         )}
-                                                        <Button
-                                                            onClick={() => { setVentaCobrar(venta); setMontoPago(String(venta.saldo_pendiente)); }}
-                                                            className="h-8 text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white"
-                                                        >
-                                                            <DollarSign className="h-3.5 w-3.5 mr-1" /> Cobrar
-                                                        </Button>
-                                                    </div>
-                                                </Card>
-                                            );
-                                        })}
-                                    </div>
-                                )}
+                                                        <div className="px-3.5 py-2 bg-slate-50/50 dark:bg-zinc-800/40 border-t border-slate-100 dark:border-zinc-800 flex justify-between items-center gap-2">
+                                                            <Button variant="ghost" size="sm" onClick={() => setExpandedVentaId(isExp ? null : venta.id)} className="h-7 text-xs text-slate-600">
+                                                                {isExp ? <ChevronUp className="h-3.5 w-3.5 mr-1" /> : <ChevronDown className="h-3.5 w-3.5 mr-1" />} Ver Detalle
+                                                            </Button>
+                                                            <div className="flex gap-1.5">
+                                                                <a href={`/imprimir/ticket/${venta.id}`} target="_blank" rel="noreferrer">
+                                                                    <Button variant="outline" size="sm" className="h-7 text-xs"><Printer className="h-3 w-3 mr-1" /> Ticket</Button>
+                                                                </a>
+                                                                <a href={`/imprimir/a4/${venta.id}`} target="_blank" rel="noreferrer">
+                                                                    <Button variant="outline" size="sm" className="h-7 text-xs"><FileText className="h-3 w-3 mr-1" /> Factura A4</Button>
+                                                                </a>
+                                                            </div>
+                                                        </div>
+                                                    </Card>
+                                                );
+                                            })
+                                        )}
+                                    </TabsContent>
+                                </Tabs>
                             </div>
 
                             {/* COLUMNA DERECHA: HISTORIAL DE PAGOS */}
@@ -477,10 +616,62 @@ export default function CuentasCorrientesPage() {
                                             <SelectItem value="CONTADO">Efectivo</SelectItem>
                                             <SelectItem value="TRANSFERENCIA">Transferencia</SelectItem>
                                             <SelectItem value="TARJETA">Tarjeta</SelectItem>
+                                            <SelectItem value="CHEQUE">Cheque (A Cartera)</SelectItem>
                                         </SelectContent>
                                     </Select>
                                 </div>
                             </div>
+
+                            {metodoPago === "CHEQUE" && (
+                                <div className="p-3 bg-indigo-50/50 dark:bg-indigo-500/5 border border-indigo-200 dark:border-indigo-500/20 rounded-xl space-y-2.5">
+                                    <p className="text-[10px] font-bold uppercase text-indigo-700 dark:text-indigo-400 tracking-wider">Datos del Cheque (Ingresa a Cartera de Valores)</p>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <Input
+                                            placeholder="N° Cheque *"
+                                            value={chequeData.numero_cheque}
+                                            onChange={(e) => setChequeData({ ...chequeData, numero_cheque: e.target.value })}
+                                            className="h-9 text-xs bg-white dark:bg-zinc-900"
+                                        />
+                                        <Input
+                                            placeholder="Banco *"
+                                            value={chequeData.banco}
+                                            onChange={(e) => setChequeData({ ...chequeData, banco: e.target.value })}
+                                            className="h-9 text-xs bg-white dark:bg-zinc-900"
+                                        />
+                                        <div className="space-y-0.5">
+                                            <Label className="text-[10px] text-slate-500">Fecha de Cobro *</Label>
+                                            <Input
+                                                type="date"
+                                                value={chequeData.fecha_cobro}
+                                                onChange={(e) => setChequeData({ ...chequeData, fecha_cobro: e.target.value })}
+                                                className="h-9 text-xs bg-white dark:bg-zinc-900"
+                                            />
+                                        </div>
+                                        <div className="space-y-0.5">
+                                            <Label className="text-[10px] text-slate-500">Tipo</Label>
+                                            <Select value={chequeData.tipo} onValueChange={(v) => setChequeData({ ...chequeData, tipo: (v as any) || "FISICO" })}>
+                                                <SelectTrigger className="h-9 text-xs bg-white dark:bg-zinc-900"><SelectValue /></SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="FISICO">Físico</SelectItem>
+                                                    <SelectItem value="ECHEQ">eCheq</SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                        </div>
+                                        <Input
+                                            placeholder="Nombre Librador (Opc.)"
+                                            value={chequeData.nombre_librador}
+                                            onChange={(e) => setChequeData({ ...chequeData, nombre_librador: e.target.value })}
+                                            className="h-9 text-xs bg-white dark:bg-zinc-900"
+                                        />
+                                        <Input
+                                            placeholder="CUIT Librador (Opc.)"
+                                            value={chequeData.cuit_librador}
+                                            onChange={(e) => setChequeData({ ...chequeData, cuit_librador: e.target.value })}
+                                            className="h-9 text-xs bg-white dark:bg-zinc-900"
+                                        />
+                                    </div>
+                                </div>
+                            )}
 
                             {/* Input de Monto */}
                             <div className="space-y-2 p-4 bg-emerald-50/50 dark:bg-emerald-500/5 border border-emerald-100 dark:border-emerald-500/20 rounded-xl">
