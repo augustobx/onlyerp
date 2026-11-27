@@ -77,6 +77,11 @@ services:
       TENANT_BASE_DOMAIN: ${TENANT_BASE_DOMAIN:-nanoapps.ar}
       MOCK_AFIP: ${MOCK_AFIP:-false}
       TZ: ${TZ:-America/Argentina/Buenos_Aires}
+      HUB_INTEGRATION_ENABLED: ${HUB_INTEGRATION_ENABLED:-true}
+      HUB_INTEGRATION_TOKEN: ${HUB_INTEGRATION_TOKEN:-}
+      HUB_MANAGEMENT_ENABLED: ${HUB_MANAGEMENT_ENABLED:-false}
+      HUB_MANAGEMENT_TOKEN: ${HUB_MANAGEMENT_TOKEN:-}
+      HUB_MANAGEMENT_OPERATIONS: ${HUB_MANAGEMENT_OPERATIONS:-}
     secrets:
       - next_server_actions_encryption_key
     depends_on:
