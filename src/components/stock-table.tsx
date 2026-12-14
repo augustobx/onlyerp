@@ -11,7 +11,7 @@ import {
   AlertTriangle, ArrowUpDown, ChevronDown, MoreHorizontal, Pencil, Search,
   Zap, X, Loader2, ArrowUpRight, History, TrendingUp, PackagePlus,
   ArrowRightLeft, Plus, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
-  ImageIcon, Sparkles, SlidersHorizontal, Percent, DollarSign, Eye, Tag
+  ImageIcon, Sparkles, SlidersHorizontal, Percent, DollarSign, Eye, Tag, FileDown
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -39,6 +39,7 @@ import {
 import { actualizarStockRapido, getHistorialProducto } from "@/app/actions/productos";
 import { actualizarPreciosMasivos } from "@/app/actions/proveedores";
 import { AlertaCambioCriticoModal, CambioDetalleItem } from "@/components/alerta-cambio-critico-modal";
+import { ExportarListaPrecioModal } from "@/components/exportar-lista-precio-modal";
 
 export type ProductoColumn = {
   id: number;
@@ -297,6 +298,7 @@ export function StockTable({ data, proveedores, listasGlobales, depositos, usuar
 
   // Modal Aumento Rápido General
   const [showAumentoRapidoModal, setShowAumentoRapidoModal] = useState(false);
+  const [showExportarListaModal, setShowExportarListaModal] = useState(false);
   const [aumentoForm, setAumentoForm] = React.useState<{
     destino: string; // "COSTO_BASE" o el ID de una lista
     proveedor: string;
@@ -591,6 +593,14 @@ export function StockTable({ data, proveedores, listasGlobales, depositos, usuar
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            onClick={() => setShowExportarListaModal(true)}
+            variant="outline"
+            className="h-10 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200 font-bold shadow-sm"
+          >
+            <FileDown className="h-4 w-4 mr-1.5 text-emerald-600" /> Exportar Listas
+          </Button>
+
           <Button
             onClick={() => setShowAumentoRapidoModal(true)}
             variant="outline"
@@ -1073,6 +1083,14 @@ export function StockTable({ data, proveedores, listasGlobales, depositos, usuar
         advertencias={alertaCritica.advertencias}
         textoConfirmar={alertaCritica.textoConfirmar}
         loading={isPending}
+      />
+
+      {/* MODAL EXPORTACIÓN DE LISTAS DE PRECIOS */}
+      <ExportarListaPrecioModal
+        open={showExportarListaModal}
+        onClose={() => setShowExportarListaModal(false)}
+        initialProveedorNombre={(columnFilters.find(f => f.id === "proveedor")?.value as string) || null}
+        initialBusqueda={globalFilter}
       />
     </div>
   );

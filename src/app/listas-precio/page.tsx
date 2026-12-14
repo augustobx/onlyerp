@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useTransition } from "react";
 import { toast } from "sonner";
-import { ClipboardList, Plus, Loader2, ArrowUpRight, Percent, Pencil, Trash2, X } from "lucide-react";
+import { ClipboardList, Plus, Loader2, ArrowUpRight, Percent, Pencil, Trash2, X, Download } from "lucide-react";
 
 import { getListasPrecioGlobales, crearListaPrecioGlobal, actualizarListaPrecioGlobal, eliminarListaPrecioGlobal } from "@/app/actions/productos";
 
@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { AlertaCambioCriticoModal, CambioDetalleItem } from "@/components/alerta-cambio-critico-modal";
+import { ExportarListaPrecioModal } from "@/components/exportar-lista-precio-modal";
 
 export default function ListasPrecioPage() {
     const [isPending, startTransition] = useTransition();
@@ -24,6 +25,12 @@ export default function ListasPrecioPage() {
     const [listaEditando, setListaEditando] = useState<any | null>(null);
     const [nombreEdicion, setNombreEdicion] = useState("");
     const [margenEdicion, setMargenEdicion] = useState("");
+
+    // Estado para Exportar Lista de Precios
+    const [exportModalState, setExportModalState] = useState<{ open: boolean; listaId: number | null }>({
+        open: false,
+        listaId: null
+    });
 
     // Estado para Alerta de Cambio Crítico
     const [alertaCritica, setAlertaCritica] = useState<{
@@ -186,14 +193,24 @@ export default function ListasPrecioPage() {
         <div className="flex flex-col gap-6 max-w-5xl mx-auto min-h-[calc(100vh-6rem)]">
 
             {/* HEADER */}
-            <div className="flex items-center gap-4 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 p-5 rounded-2xl shadow-sm">
-                <div className="bg-indigo-50 dark:bg-indigo-500/10 p-3 rounded-xl shrink-0">
-                    <ClipboardList className="h-6 w-6 text-indigo-600" />
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 p-5 rounded-2xl shadow-sm">
+                <div className="flex items-center gap-4">
+                    <div className="bg-indigo-50 dark:bg-indigo-500/10 p-3 rounded-xl shrink-0">
+                        <ClipboardList className="h-6 w-6 text-indigo-600" />
+                    </div>
+                    <div>
+                        <h2 className="text-xl font-bold text-slate-900 dark:text-white leading-tight">Tarifarios y Márgenes</h2>
+                        <p className="text-sm text-slate-500 mt-0.5">Creá múltiples listas de precios y definí su rentabilidad base.</p>
+                    </div>
                 </div>
-                <div>
-                    <h2 className="text-xl font-bold text-slate-900 dark:text-white leading-tight">Tarifarios y Márgenes</h2>
-                    <p className="text-sm text-slate-500 mt-0.5">Creá múltiples listas de precios y definí su rentabilidad base.</p>
-                </div>
+                <Button
+                    type="button"
+                    onClick={() => setExportModalState({ open: true, listaId: listas[0]?.id ?? null })}
+                    disabled={listas.length === 0}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-sm shrink-0"
+                >
+                    <Download className="h-4 w-4 mr-2" /> Descargar Listas para Clientes
+                </Button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
@@ -289,7 +306,16 @@ export default function ListasPrecioPage() {
                                                     </Badge>
                                                 </td>
                                                 <td className="px-4 py-4 text-right">
-                                                    <div className="flex items-center justify-end gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
+                                                    <div className="flex items-center justify-end gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            title="Descargar esta lista en A4, PDF o Excel"
+                                                            className="h-8 px-2.5 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 font-semibold text-xs"
+                                                            onClick={() => setExportModalState({ open: true, listaId: lista.id })}
+                                                        >
+                                                            <Download className="h-3.5 w-3.5 mr-1" /> Exportar
+                                                        </Button>
                                                         <Button
                                                             variant="ghost"
                                                             size="icon"
@@ -372,6 +398,13 @@ export default function ListasPrecioPage() {
                 detalles={alertaCritica.detalles}
                 advertencias={alertaCritica.advertencias}
                 loading={isPending}
+            />
+
+            {/* MODAL DE EXPORTACIÓN DE LISTAS DE PRECIOS */}
+            <ExportarListaPrecioModal
+                open={exportModalState.open}
+                initialListaId={exportModalState.listaId}
+                onClose={() => setExportModalState({ open: false, listaId: null })}
             />
 
         </div>
